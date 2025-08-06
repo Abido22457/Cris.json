@@ -1,0 +1,188 @@
+{
+  "name": "Auto Reel Full Telegram Delivery",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"]
+      },
+      "id": "Telegram Trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-api",
+          "name": "Telegram API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "headerAuth",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "method": "POST",
+        "responseFormat": "json",
+        "jsonParameters": true,
+        "headerParametersJson": "{ \"Content-Type\": \"application/json\" }",
+        "bodyParametersJson": "{ \"model\": \"gpt-4o\", \"messages\": [ {\"role\": \"system\", \"content\": \"Write a short script (max 50 words) for a 15-second Instagram reel in English. Also return JSON: {script: '...', effects: [{word: '...', time: X, icon: 'https://...'}]}\"}, {\"role\": \"user\", \"content\": \"{{$json[\"message\"][\"text\"]}}\"} ], \"max_tokens\": 250 }"
+      },
+      "id": "OpenAI",
+      "name": "Generate Script & Effects",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [550, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "openai-api-key",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "headerAuth",
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/pNInz6obpgDQGcFmaJgB",
+        "method": "POST",
+        "responseFormat": "file",
+        "jsonParameters": true,
+        "options": {},
+        "headerParametersJson": "{ \"xi-api-key\": \"YOUR_ELEVENLABS_KEY\", \"Content-Type\": \"application/json\" }",
+        "bodyParametersJson": "{ \"text\": \"={{$json[\"choices\"][0][\"message\"][\"content\"]}}\", \"voice_settings\": { \"stability\": 0.75, \"similarity_boost\": 0.75 } }"
+      },
+      "id": "ElevenLabs",
+      "name": "Text to Speech",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [850, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "elevenlabs-api-key",
+          "name": "ElevenLabs API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://file.io",
+        "method": "POST",
+        "responseFormat": "json",
+        "sendBinaryData": true,
+        "binaryPropertyName": "data"
+      },
+      "id": "FileIO",
+      "name": "Upload Voice to File.io",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1150, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "headerAuth",
+        "url": "https://api.pexels.com/v1/search?query={{$json[\"message\"][\"text\"]}}&per_page=1",
+        "method": "GET",
+        "responseFormat": "json",
+        "headerParametersJson": "{ \"Authorization\": \"YOUR_PEXELS_KEY\" }"
+      },
+      "id": "Pexels",
+      "name": "Get Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1450, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pexels-api-key",
+          "name": "Pexels API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "headerAuth",
+        "url": "https://api.shotstack.io/stage/render",
+        "method": "POST",
+        "responseFormat": "json",
+        "jsonParameters": true,
+        "headerParametersJson": "{ \"x-api-key\": \"YOUR_SHOTSTACK_KEY\", \"Content-Type\": \"application/json\" }",
+        "bodyParametersJson": "={ \"timeline\": { \"tracks\": [ { \"clips\": [ { \"asset\": { \"type\": \"image\", \"src\": \"={{$json[\"photos\"][0][\"src\"][\"medium\"]}}\" }, \"length\": 15 }, { \"asset\": { \"type\": \"audio\", \"src\": \"={{ $json[\"link\"] }}\" } } ] }, { \"clips\": {{JSON.stringify($json[\"effects\"].map(effect => ({ \"asset\": { \"type\": \"image\", \"src\": effect.icon }, \"start\": effect.time, \"length\": 3, \"position\": \"center\" })))}} } ] }, \"output\": { \"format\": \"mp4\", \"resolution\": \"sd\" } }"
+      },
+      "id": "Shotstack",
+      "name": "Create Video with Effects",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1750, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "shotstack-api-key",
+          "name": "Shotstack API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "headerAuth",
+        "url": "https://api.shotstack.io/stage/render/{{ $json[\"response\"][\"id\"] }}",
+        "method": "GET",
+        "responseFormat": "json",
+        "options": {
+          "pollTimes": 15,
+          "pollInterval": 20
+        },
+        "headerParametersJson": "{ \"x-api-key\": \"YOUR_SHOTSTACK_KEY\" }"
+      },
+      "id": "Check Render Status",
+      "name": "Wait for Render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [2050, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "shotstack-api-key",
+          "name": "Shotstack API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{$json[\"message\"][\"chat\"][\"id\"]}}",
+        "additionalFields": {
+          "document": "={{$json[\"response\"][\"url\"]}}"
+        }
+      },
+      "id": "Send Telegram Video",
+      "name": "Send Telegram Video",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [2350, 300],
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-api",
+          "name": "Telegram API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [[{ "node": "Generate Script & Effects", "type": "main", "index": 0 }]]
+    },
+    "Generate Script & Effects": {
+      "main": [[{ "node": "Text to Speech", "type": "main", "index": 0 }]]
+    },
+    "Text to Speech": {
+      "main": [[{ "node": "Upload Voice to File.io", "type": "main", "index": 0 }]]
+    },
+    "Upload Voice to File.io": {
+      "main": [[{ "node": "Get Image", "type": "main", "index": 0 }]]
+    },
+    "Get Image": {
+      "main": [[{ "node": "Create Video with Effects", "type": "main", "index": 0 }]]
+    },
+    "Create Video with Effects": {
+      "main": [[{ "node": "Wait for Render", "type": "main", "index": 0 }]]
+    },
+    "Wait for Render": {
+      "main": [[{ "node": "Send Telegram Video", "type": "main", "index": 0 }]]
+    }
+  }
+}
